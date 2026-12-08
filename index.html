@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MealLoop — 5-Second Shared Weekly Meal Planner &amp; Grocery Sync</title>
+
+  <!-- Editorial Luxury Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            linen: '#F5F2EB',
+            sand: '#ECE6DA',
+            espresso: '#181512',
+            stone: '#5C534A',
+            terracotta: '#D45B38',
+            basil: '#1B5E43',
+            saffron: '#D98A2B'
+          },
+          fontFamily: {
+            serif: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+  <style>
+    body {
+      background-color: #F5F2EB;
+      color: #181512;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .paper-grain::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+    .hairline { border: 1px solid rgba(24, 21, 18, 0.13); }
+    .hairline-b { border-bottom: 1px solid rgba(24, 21, 18, 0.13); }
+    .hairline-t { border-top: 1px solid rgba(24, 21, 18, 0.13); }
+
+    .stage-perspective { perspective: 1400px; }
+    .stage-card-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+      box-shadow: 0 30px 70px -20px rgba(24, 21, 18, 0.22);
+    }
+    .float-badge-3d { transform: translateZ(32px); }
+
+    @keyframes tickerMove {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: tickerMove 32s linear infinite;
+    }
+    .ticker-track:hover { animation-play-state: paused; }
+  </style>
+</head>
+<body class="paper-grain antialiased selection:bg-terracotta selection:text-linen pb-20 md:pb-0">
+
+  <!-- TOP EDITORIAL NAVIGATION -->
+  <header class="sticky top-0 z-40 bg-linen/90 backdrop-blur-md hairline-b">
+    <div class="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
+      <button onclick="switchPage('overview')" class="flex items-center gap-3 text-left group">
+        <div class="w-9 h-9 rounded-xl bg-espresso text-linen flex items-center justify-center font-serif font-bold text-lg group-hover:bg-terracotta transition-colors">
+          M
+        </div>
+        <div>
+          <span class="font-serif font-bold text-xl tracking-tight block leading-none">MealLoop</span>
+          <span class="font-mono text-[10px] tracking-widest text-stone uppercase">Shared Kitchen Ledger</span>
+        </div>
+      </button>
+
+      <nav class="hidden md:flex items-center gap-1.5 p-1 rounded-xl bg-sand/70 hairline font-mono text-xs">
+        <button data-nav="overview" onclick="switchPage('overview')" class="px-3.5 py-2 rounded-lg bg-espresso text-linen transition-colors">01. Overview</button>
+        <button data-nav="planner" onclick="switchPage('planner')" class="px-3.5 py-2 rounded-lg text-espresso hover:bg-espresso/10 transition-colors">02. Live Planner</button>
+        <button data-nav="vault" onclick="switchPage('vault')" class="px-3.5 py-2 rounded-lg text-espresso hover:bg-espresso/10 transition-colors">03. Dish Vault</button>
+        <button data-nav="pricing" onclick="switchPage('pricing')" class="px-3.5 py-2 rounded-lg text-espresso hover:bg-espresso/10 transition-colors">04. Pricing &amp; FAQ</button>
+      </nav>
+
+      <button onclick="switchPage('planner')" class="px-4 py-2.5 rounded-xl bg-terracotta text-linen font-medium text-xs sm:text-sm hover:opacity-90 transition-all shadow-sm">
+        Open Live Planner →
+      </button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM DOCK -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-linen/95 backdrop-blur-md hairline-t px-2 py-2 grid grid-cols-4 gap-1 font-mono text-[10px]">
+    <button data-nav="overview" onclick="switchPage('overview')" class="py-2 rounded-lg bg-espresso text-linen text-center">Overview</button>
+    <button data-nav="planner" onclick="switchPage('planner')" class="py-2 rounded-lg text-espresso text-center">Planner</button>
+    <button data-nav="vault" onclick="switchPage('vault')" class="py-2 rounded-lg text-espresso text-center">Dish Vault</button>
+    <button data-nav="pricing" onclick="switchPage('pricing')" class="py-2 rounded-lg text-espresso text-center">Pricing</button>
+  </nav>
+
+  <main>
+    <!-- ========================================================= -->
+    <!-- PAGE 01: EDITORIAL OVERVIEW + 3D KITCHEN LEDGER STAGE     -->
+    <!-- ========================================================= -->
+    <div id="page-overview" class="page-section">
+      <section class="max-w-7xl mx-auto px-6 pt-12 pb-20 lg:py-20 hairline-b">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <!-- Left Editorial Column -->
+          <div class="lg:col-span-6 space-y-7 hero-stagger">
+            <div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-sand hairline font-mono text-xs text-espresso">
+              <span class="w-2 h-2 rounded-full bg-basil"></span>
+              <span>5-SECOND WEEKLY HOUSEHOLD PLANNER</span>
+            </div>
+
+            <h1 class="font-serif text-4xl sm:text-5xl lg:text-[3.4rem] leading-[1.07] tracking-tight text-espresso">
+              Plan <span class="italic text-terracotta">7 dinners</span> in 45 seconds. Auto-sync groceries with your whole home.
+            </h1>
+
+            <p class="text-stone text-base sm:text-lg leading-relaxed max-w-xl">
+              Stop asking “What’s for dinner?” every evening. Pick your family’s real home staples, generate an aisle-sorted grocery list automatically, and share one live link—no app download required.
+            </p>
+
+            <!-- 5-Second Quick-Plan Launcher -->
+            <div class="bg-sand/80 hairline rounded-2xl p-4 sm:p-5 max-w-xl">
+              <label for="hero-cuisine-select" class="font-mono text-[11px] uppercase tracking-wider text-stone block mb-2">Instant 5-Second Demo — Choose Your Kitchen Vibe</label>
+              <div class="flex flex-col sm:flex-row gap-3">
+                <select id="hero-cuisine-select" class="px-3.5 py-2.5 rounded-xl bg-linen hairline text-sm font-medium flex-1 focus:outline-none">
+                  <option value="All">Balanced Home Mix (Global + Indian)</option>
+                  <option value="Indian Comfort">Indian Comfort Staples</option>
+                  <option value="Quick 20-Min">Busy Weeknight 20-Min Meals</option>
+                  <option value="Global Bowls">Mediterranean &amp; Global Bowls</option>
+                </select>
+                <button onclick="autoFillWeek(document.getElementById('hero-cuisine-select').value)" class="px-5 py-2.5 rounded-xl bg-espresso text-linen font-mono text-xs hover:bg-terracotta transition-colors shrink-0">
+                  Auto-Fill My Week →
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 pt-1">
+              <button onclick="switchPage('planner')" class="px-6 py-3.5 rounded-xl bg-terracotta text-linen font-semibold text-sm hover:opacity-90 transition-all shadow-md">
+                Try Interactive Meal Board
+              </button>
+              <button onclick="switchPage('pricing')" class="px-6 py-3.5 rounded-xl bg-linen hairline text-espresso font-medium text-sm hover:bg-sand transition-colors">
+                See $1.50/mo Household Plan
+              </button>
+            </div>
+          </div>
+
+          <!-- Right 3D Floating Isometric Kitchen Ledger -->
+          <div class="lg:col-span-6 stage-perspective" onmousemove="tiltHeroStage(event)" onmouseleave="resetHeroStage()">
+            <div id="hero-3d-card" class="stage-card-3d bg-espresso text-linen rounded-3xl p-6 sm:p-8 border border-espresso/20 relative">
+              <div class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-linen/15">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-terracotta"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-saffron"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-basil"></span>
+                  <span class="font-mono text-xs text-linen/65 ml-2">SHARMA-KITCHEN-WEEK-49</span>
+                </div>
+                <div class="flex p-1 rounded-xl bg-linen/10 font-mono text-[11px]">
+                  <button id="toggle-stage-board" onclick="switchHeroStage('board')" class="px-3 py-1 rounded-lg bg-terracotta text-linen font-semibold">3D Weekly Board</button>
+                  <button id="toggle-stage-grocery" onclick="switchHeroStage('grocery')" class="px-3 py-1 rounded-lg text-linen/75 hover:text-linen">Live Partner Grocery Sync</button>
+                </div>
+              </div>
+
+              <!-- View A: 3D Weekly Board -->
+              <div id="hero-stage-board" class="mt-6 space-y-3">
+                <div class="p-3.5 rounded-2xl bg-linen/5 border border-linen/10 flex justify-between items-center">
+                  <div>
+                    <span class="font-mono text-[10px] text-saffron block">MONDAY DINNER</span>
+                    <span class="font-serif text-lg">Paneer Tikka Masala &amp; Roti</span>
+                  </div>
+                  <span class="font-mono text-[11px] text-basil">35m • Fresh</span>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-linen/5 border border-linen/10 flex justify-between items-center">
+                  <div>
+                    <span class="font-mono text-[10px] text-saffron block">TUESDAY DINNER</span>
+                    <span class="font-serif text-lg">Dal Tadka &amp; Jeera Basmati</span>
+                  </div>
+                  <span class="font-mono text-[11px] text-basil">30m • Pantry</span>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-linen/5 border border-linen/10 flex justify-between items-center">
+                  <div>
+                    <span class="font-mono text-[10px] text-saffron block">WEDNESDAY DINNER</span>
+                    <span class="font-serif text-lg">Garlic Butter Herb Salmon &amp; Rice</span>
+                  </div>
+                  <span class="font-mono text-[11px] text-basil">25m • 14d Rotated</span>
+                </div>
+
+                <div class="float-badge-3d bg-linen text-espresso rounded-2xl p-4 flex items-center justify-between shadow-lg mt-4">
+                  <div>
+                    <div class="text-xs font-bold">14-Day Smart Rotation Active</div>
+                    <div class="font-mono text-[11px] text-stone">0 repeated dinners • 14 ingredients merged</div>
+                  </div>
+                  <span class="px-3 py-1 rounded-full bg-basil/15 text-basil font-mono text-xs font-semibold">SYNCED</span>
+                </div>
+              </div>
+
+              <!-- View B: Live Partner Grocery Sync -->
+              <div id="hero-stage-grocery" class="hidden mt-6 space-y-3 font-mono text-xs">
+                <div class="p-4 rounded-2xl bg-linen text-espresso space-y-2.5">
+                  <div class="flex justify-between border-b border-espresso/15 pb-2">
+                    <span class="font-bold">AUTO-COMBINED GROCERY LIST</span>
+                    <span class="text-basil">PARTNER LIVE ✓</span>
+                  </div>
+                  <div class="flex justify-between py-1 line-through text-stone">
+                    <span>✓ Tomatoes (Paneer + Dal combined)</span>
+                    <span>6 pcs</span>
+                  </div>
+                  <div class="flex justify-between py-1 font-semibold">
+                    <span>□ Onions (Merged across 2 meals)</span>
+                    <span class="text-terracotta">4 pcs</span>
+                  </div>
+                  <div class="flex justify-between py-1 font-semibold">
+                    <span>□ Basmati Rice (Pantry &amp; Grains)</span>
+                    <span class="text-terracotta">2 cups</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTINUOUS EDITORIAL TICKER -->
+      <div class="bg-espresso text-linen py-3 overflow-hidden hairline-b select-none">
+        <div class="ticker-track font-mono text-xs tracking-wide flex items-center gap-10">
+          <span>• SUNDAY RITUAL: 7 DINNERS PLANNED IN 42 SECONDS</span>
+          <span class="text-saffron">✦ AUTO-GROCERY SYNCED: 18 ITEMS MERGED ACROSS 4 AISLES</span>
+          <span>• SMART ROTATION: ZERO REPEATED MEALS IN LAST 14 DAYS</span>
+          <span class="text-basil">✓ PARTNER LIVE CHECK-OFF: "PANEER TIKKA MASALA" READY</span>
+          <span>• ZERO SIGNUP FOR HOUSEHOLD MEMBERS — 1 SHARED LINK</span>
+          <span>• SUNDAY RITUAL: 7 DINNERS PLANNED IN 42 SECONDS</span>
+          <span class="text-saffron">✦ AUTO-GROCERY SYNCED: 18 ITEMS MERGED ACROSS 4 AISLES</span>
+        </div>
+      </div>
+
+      <!-- 3-STEP SUNDAY RITUAL -->
+      <section class="max-w-7xl mx-auto px-6 py-24 hairline-b">
+        <div class="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-6">
+          <div>
+            <p class="font-mono text-xs uppercase tracking-widest text-terracotta mb-3">01 / The 5-Minute Sunday Habit</p>
+            <h2 class="font-serif text-4xl md:text-5xl tracking-tight text-espresso">End the daily<br>"What's for dinner?" loop.</h2>
+          </div>
+          <p class="text-stone max-w-md text-sm leading-relaxed">
+            No bloated recipe blogs, no calorie obsession, and no forcing family members to create accounts. Just your real home dishes on a shared weekly board.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-px bg-espresso/15 hairline rounded-2xl overflow-hidden">
+          <div class="bg-linen p-8 md:p-10 flex flex-col justify-between">
+            <div>
+              <span class="font-mono text-xs text-terracotta font-semibold">STEP 01</span>
+              <h3 class="font-serif text-2xl mt-3 mb-3">Tap Your 7 Dinners</h3>
+              <p class="text-sm text-stone leading-relaxed">Pick from your saved home staples or hit Smart Shuffle—it automatically avoids dishes you cooked in the last 14 days.</p>
+            </div>
+            <div class="mt-8 pt-4 hairline-t font-mono text-xs text-espresso/70">Avg. planning time: 45 seconds</div>
+          </div>
+          <div class="bg-linen p-8 md:p-10 flex flex-col justify-between">
+            <div>
+              <span class="font-mono text-xs text-terracotta font-semibold">STEP 02</span>
+              <h3 class="font-serif text-2xl mt-3 mb-3">Auto-Merged Groceries</h3>
+              <p class="text-sm text-stone leading-relaxed">Three recipes need onions and garlic? MealLoop combines quantities automatically and sorts every item by supermarket aisle.</p>
+            </div>
+            <div class="mt-8 pt-4 hairline-t font-mono text-xs text-espresso/70">Zero duplicate pantry buys</div>
+          </div>
+          <div class="bg-linen p-8 md:p-10 flex flex-col justify-between">
+            <div>
+              <span class="font-mono text-xs text-terracotta font-semibold">STEP 03</span>
+              <h3 class="font-serif text-2xl mt-3 mb-3">1-Link Household Sync</h3>
+              <p class="text-sm text-stone leading-relaxed">Drop your household link in WhatsApp or iMessage. Anyone at home can view tonight's menu or check off groceries live.</p>
+            </div>
+            <div class="mt-8 pt-4 hairline-t font-mono text-xs text-basil font-semibold">No app download required</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOUSEHOLD KITCHEN SAVINGS CALCULATOR -->
+      <section class="max-w-7xl mx-auto px-6 py-24">
+        <div class="bg-sand/60 hairline rounded-3xl p-8 md:p-14">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            <div class="lg:col-span-6 space-y-8">
+              <div>
+                <p class="font-mono text-xs uppercase tracking-widest text-terracotta mb-2">02 / Household Impact</p>
+                <h2 class="font-serif text-3xl md:text-4xl">See what last-minute takeout really costs your kitchen.</h2>
+              </div>
+              <div>
+                <div class="flex justify-between text-sm font-medium mb-2">
+                  <span>Impulse Takeout Meals Avoided / Week</span>
+                  <span id="ml-takeout-val" class="font-mono font-bold text-terracotta">2 meals / wk</span>
+                </div>
+                <input id="ml-takeout" type="range" min="1" max="6" value="2" oninput="updateMealSavings()" class="w-full accent-[#D45B38] cursor-pointer" />
+              </div>
+              <div>
+                <div class="flex justify-between text-sm font-medium mb-2">
+                  <span>Household Size</span>
+                  <span id="ml-people-val" class="font-mono font-bold text-terracotta">3 people</span>
+                </div>
+                <input id="ml-people" type="range" min="1" max="6" value="3" oninput="updateMealSavings()" class="w-full accent-[#D45B38] cursor-pointer" />
+              </div>
+            </div>
+
+            <div class="lg:col-span-6 bg-espresso text-linen rounded-2xl p-8 md:p-10 space-y-6">
+              <span class="font-mono text-xs uppercase tracking-wider text-linen/60 block">Estimated Annual Household Return</span>
+              <div class="grid grid-cols-2 gap-6">
+                <div>
+                  <span class="text-xs text-linen/60 block mb-1">Takeout &amp; Waste Saved</span>
+                  <span id="ml-saved-money" class="font-mono text-3xl font-bold text-basil">$2,880 / yr</span>
+                </div>
+                <div>
+                  <span class="text-xs text-linen/60 block mb-1">Decision Time Saved</span>
+                  <span id="ml-saved-time" class="font-mono text-3xl font-bold text-saffron">92 hrs / yr</span>
+                </div>
+              </div>
+              <div class="pt-4 border-t border-linen/15 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <span class="text-xs text-linen/75">MealLoop Plus costs just $15/year for the whole home.</span>
+                <button onclick="switchPage('planner')" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-terracotta text-linen font-medium text-sm hover:opacity-90">
+                  Open Live Planner →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- PAGE 02: LIVE 7-DAY SHARED PLANNER + AUTO GROCERY LIST    -->
+    <!-- ========================================================= -->
+    <div id="page-planner" class="page-section hidden max-w-7xl mx-auto px-6 py-12">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+        <div>
+          <div class="flex items-center gap-2 font-mono text-xs text-basil mb-2">
+            <span class="w-2 h-2 rounded-full bg-basil animate-pulse"></span> LIVE HOUSEHOLD BOARD — SYNCED WITH PARTNER
+          </div>
+          <h1 class="font-serif text-4xl text-espresso">This Week's Meal Board</h1>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button onclick="autoFillWeek('All')" class="px-4 py-2.5 rounded-xl bg-espresso text-linen text-xs font-mono hover:bg-terracotta transition-colors">
+            ✦ Smart Auto-Fill Week
+          </button>
+          <button onclick="clearWeek()" class="px-4 py-2.5 rounded-xl bg-sand hairline text-espresso text-xs font-mono hover:bg-espresso/10">
+            Clear Board
+          </button>
+          <button onclick="copyShareLink()" class="px-4 py-2.5 rounded-xl bg-basil text-linen text-xs font-mono hover:opacity-90">
+            Share Household Link
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <!-- 7-DAY MEAL GRID -->
+        <div id="planner-grid" class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+
+        <!-- LIVE AUTO-COMBINED GROCERY SIDEBAR -->
+        <div class="lg:col-span-4 bg-sand/70 hairline rounded-3xl p-6 md:p-7 sticky top-24">
+          <div class="flex items-center justify-between pb-4 hairline-b">
+            <div>
+              <span class="font-mono text-xs text-terracotta block">AUTO-AGGREGATED</span>
+              <h2 class="font-serif text-2xl">Grocery List</h2>
+            </div>
+            <span id="grocery-count" class="px-3 py-1 rounded-full bg-espresso text-linen font-mono text-xs">0 items</span>
+          </div>
+
+          <div id="grocery-list-container" class="my-5 space-y-4 max-h-[420px] overflow-y-auto pr-1 text-sm"></div>
+
+          <div class="pt-4 hairline-t space-y-2.5">
+            <button onclick="copyGroceriesWhatsApp()" class="w-full py-3 rounded-xl bg-espresso text-linen text-xs font-mono hover:bg-terracotta transition-colors">
+              Copy List for WhatsApp
+            </button>
+            <button onclick="simulatePartnerCheck()" class="w-full py-2.5 rounded-xl bg-linen hairline text-espresso text-xs font-mono hover:bg-basil/10">
+              Simulate Partner Checking Off Item ✓
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- PAGE 03: DISH VAULT & SMART ROTATION                      -->
+    <!-- ========================================================= -->
+    <div id="page-vault" class="page-section hidden max-w-7xl mx-auto px-6 py-12">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+        <div>
+          <p class="font-mono text-xs uppercase tracking-widest text-terracotta mb-2">Household Recipe Memory</p>
+          <h1 class="font-serif text-4xl md:text-5xl">Your Home Dish Vault</h1>
+          <p class="text-stone text-sm mt-2">Every dish tracks when you last cooked it so your weekly rotation stays fresh.</p>
+        </div>
+        <button onclick="openDishModal(null, null)" class="px-5 py-3 rounded-xl bg-terracotta text-linen text-sm font-medium hover:opacity-90">
+          + Add Custom Home Dish
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-2 font-mono text-xs mb-8">
+        <button onclick="filterVault('All')" id="vflt-All" class="px-4 py-2 rounded-xl bg-espresso text-linen">All Staples</button>
+        <button onclick="filterVault('Indian Comfort')" id="vflt-Indian Comfort" class="px-4 py-2 rounded-xl bg-sand text-espresso">Indian Comfort</button>
+        <button onclick="filterVault('Quick 20-Min')" id="vflt-Quick 20-Min" class="px-4 py-2 rounded-xl bg-sand text-espresso">Quick 20-Min</button>
+        <button onclick="filterVault('Global Bowls')" id="vflt-Global Bowls" class="px-4 py-2 rounded-xl bg-sand text-espresso">Global Bowls</button>
+      </div>
+
+      <div id="vault-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- PAGE 04: PRICING & FAQ                                    -->
+    <!-- ========================================================= -->
+    <div id="page-pricing" class="page-section hidden max-w-7xl mx-auto px-6 py-12">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <p class="font-mono text-xs uppercase tracking-widest text-terracotta mb-2">One Price For The Whole Home</p>
+        <h1 class="font-serif text-4xl md:text-5xl mb-4">Cheaper than a single cup of chai.</h1>
+        <p class="text-stone text-sm">Unlike apps that charge $5/month per family member, one MealLoop Plus subscription unlocks your entire household.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+        <div class="bg-linen hairline rounded-3xl p-8 md:p-10 flex flex-col justify-between">
+          <div>
+            <span class="font-mono text-xs text-stone">FREE FOREVER</span>
+            <h3 class="font-serif text-3xl mt-2">Solo Starter</h3>
+            <div class="my-6 flex items-baseline gap-2">
+              <span class="font-serif text-5xl font-bold">$0</span>
+              <span class="font-mono text-xs text-stone">/ forever</span>
+            </div>
+            <ul class="space-y-3 text-sm text-espresso/85">
+              <li>✓ 1 personal 7-day weekly meal board</li>
+              <li>✓ Up to 15 saved home dishes</li>
+              <li>✓ Basic manual grocery checklist</li>
+              <li>✓ Zero ads, zero tracking</li>
+            </ul>
+          </div>
+          <button onclick="switchPage('planner')" class="mt-8 w-full py-3.5 rounded-xl bg-sand hairline text-espresso font-medium text-sm hover:bg-espresso hover:text-linen transition-colors">
+            Start Planning Free
+          </button>
+        </div>
+
+        <div class="bg-espresso text-linen rounded-3xl p-8 md:p-10 flex flex-col justify-between shadow-2xl">
+          <div>
+            <div class="flex justify-between items-center">
+              <span class="font-mono text-xs text-saffron">MEALLOOP PLUS</span>
+              <span class="px-3 py-1 rounded-full bg-terracotta/25 text-terracotta font-mono text-xs">WHOLE HOUSEHOLD</span>
+            </div>
+            <h3 class="font-serif text-3xl mt-2">Shared Home &amp; Sync</h3>
+            <div class="my-6 flex items-baseline gap-2">
+              <span class="font-serif text-5xl font-bold">$1.50</span>
+              <span class="font-mono text-xs text-linen/65">/ month (billed $15/yr)</span>
+            </div>
+            <ul class="space-y-3 text-sm text-linen/85">
+              <li>✓ Unlimited partner, roommate &amp; family live sync links</li>
+              <li>✓ 1-Click Auto-Combined &amp; Aisle-Sorted Grocery Engine</li>
+              <li>✓ Unlimited custom home dishes + 14-Day Smart Rotation</li>
+              <li>✓ WhatsApp &amp; iMessage 1-tap grocery export</li>
+              <li>✓ Offline PWA mode inside supermarkets</li>
+            </ul>
+          </div>
+          <button onclick="showToast('✓ Household Plus trial activated in your Live Planner!')" class="mt-8 w-full py-3.5 rounded-xl bg-terracotta text-linen font-medium text-sm hover:opacity-90">
+            Unlock Whole Household →
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- DISH PICKER & CUSTOM DISH MODAL -->
+  <div id="dish-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div onclick="closeDishModal()" class="absolute inset-0 bg-espresso/60 backdrop-blur-xs"></div>
+    <div class="relative bg-linen hairline rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center pb-3 hairline-b mb-4">
+        <span id="modal-slot-label" class="font-mono text-xs text-terracotta font-bold">ASSIGN MEAL SLOT</span>
+        <button onclick="closeDishModal()" class="font-mono text-xs px-2.5 py-1 rounded-lg bg-sand">✕</button>
+      </div>
+
+      <div id="modal-picker-list" class="space-y-2 max-h-56 overflow-y-auto mb-6"></div>
+
+      <form onsubmit="saveCustomDish(event)" class="pt-4 hairline-t space-y-3">
+        <span class="font-mono text-xs text-stone block">+ OR CREATE NEW HOME DISH</span>
+        <input id="custom-dish-name" required type="text" placeholder="Dish name (e.g., Dal Tadka & Jeera Rice)" class="w-full px-3.5 py-2.5 rounded-xl bg-sand/60 hairline text-sm" />
+        <div class="grid grid-cols-2 gap-2">
+          <select id="custom-dish-cat" class="px-3 py-2.5 rounded-xl bg-sand/60 hairline text-xs font-mono">
+            <option value="Indian Comfort">Indian Comfort</option>
+            <option value="Quick 20-Min">Quick 20-Min</option>
+            <option value="Global Bowls">Global Bowls</option>
+          </select>
+          <input id="custom-dish-time" type="text" value="25 min" class="px-3 py-2.5 rounded-xl bg-sand/60 hairline text-xs font-mono" />
+        </div>
+        <input id="custom-dish-ings" required type="text" placeholder="Ingredients comma-separated (e.g., Toor Dal, Basmati Rice, Ghee, Garlic)" class="w-full px-3.5 py-2.5 rounded-xl bg-sand/60 hairline text-sm" />
+        <button type="submit" class="w-full py-3 rounded-xl bg-espresso text-linen text-xs font-mono hover:bg-terracotta transition-colors">
+          Save Dish &amp; Add to Board →
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-20 md:bottom-6 right-6 z-50 hidden bg-espresso text-linen px-5 py-3.5 rounded-xl shadow-xl font-mono text-xs border border-linen/15"></div>
+
+  <script>
+    const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    let dishes = [
+      { id: 1, name: "Paneer Tikka Masala & Roti", cat: "Indian Comfort", time: "35 min", lastCooked: "18 days ago", items: [{ name: "Paneer", qty: 1, unit: "pack", aisle: "Dairy & Protein" }, { name: "Tomatoes", qty: 4, unit: "pcs", aisle: "Produce" }, { name: "Onions", qty: 2, unit: "pcs", aisle: "Produce" }, { name: "Whole Wheat Atta", qty: 1, unit: "bag", aisle: "Pantry & Grains" }] },
+      { id: 2, name: "Garlic Butter Herb Salmon & Rice", cat: "Global Bowls", time: "25 min", lastCooked: "21 days ago", items: [{ name: "Salmon Fillets", qty: 2, unit: "pcs", aisle: "Dairy & Protein" }, { name: "Jasmine Rice", qty: 1, unit: "cup", aisle: "Pantry & Grains" }, { name: "Garlic", qty: 1, unit: "bulb", aisle: "Produce" }, { name: "Broccoli", qty: 1, unit: "head", aisle: "Produce" }] },
+      { id: 3, name: "Dal Tadka & Jeera Basmati", cat: "Indian Comfort", time: "30 min", lastCooked: "15 days ago", items: [{ name: "Toor Dal", qty: 1, unit: "cup", aisle: "Pantry & Grains" }, { name: "Basmati Rice", qty: 1, unit: "cup", aisle: "Pantry & Grains" }, { name: "Onions", qty: 2, unit: "pcs", aisle: "Produce" }, { name: "Tomatoes", qty: 2, unit: "pcs", aisle: "Produce" }] },
+      { id: 4, name: "15-Min Chili Garlic Noodles", cat: "Quick 20-Min", time: "15 min", lastCooked: "19 days ago", items: [{ name: "Hakka Noodles", qty: 1, unit: "pack", aisle: "Pantry & Grains" }, { name: "Bell Peppers", qty: 2, unit: "pcs", aisle: "Produce" }, { name: "Garlic", qty: 1, unit: "bulb", aisle: "Produce" }, { name: "Soy Sauce", qty: 1, unit: "bottle", aisle: "Spices & Oils" }] },
+      { id: 5, name: "Mediterranean Chickpea Bowl", cat: "Global Bowls", time: "20 min", lastCooked: "24 days ago", items: [{ name: "Chickpeas", qty: 1, unit: "can", aisle: "Pantry & Grains" }, { name: "Cucumber", qty: 1, unit: "pc", aisle: "Produce" }, { name: "Feta Cheese", qty: 1, unit: "pack", aisle: "Dairy & Protein" }, { name: "Olive Oil", qty: 1, unit: "bottle", aisle: "Spices & Oils" }] },
+      { id: 6, name: "Masala Khichdi & Kadhi", cat: "Indian Comfort", time: "25 min", lastCooked: "16 days ago", items: [{ name: "Moong Dal", qty: 1, unit: "cup", aisle: "Pantry & Grains" }, { name: "Basmati Rice", qty: 1, unit: "cup", aisle: "Pantry & Grains" }, { name: "Curd / Yogurt", qty: 1, unit: "tub", aisle: "Dairy & Protein" }] },
+      { id: 7, name: "Pesto Chicken & Roasted Veggies", cat: "Quick 20-Min", time: "20 min", lastCooked: "20 days ago", items: [{ name: "Chicken Breast", qty: 500, unit: "g", aisle: "Dairy & Protein" }, { name: "Basil Pesto", qty: 1, unit: "jar", aisle: "Spices & Oils" }, { name: "Bell Peppers", qty: 2, unit: "pcs", aisle: "Produce" }] },
+      { id: 8, name: "Aloo Paratha & Mint Raita", cat: "Indian Comfort", time: "30 min", lastCooked: "22 days ago", items: [{ name: "Potatoes", qty: 4, unit: "pcs", aisle: "Produce" }, { name: "Whole Wheat Atta", qty: 1, unit: "bag", aisle: "Pantry & Grains" }, { name: "Curd / Yogurt", qty: 1, unit: "tub", aisle: "Dairy & Protein" }] }
+    ];
+
+    let weekPlan = {
+      Monday: { lunch: 5, dinner: 1 },
+      Tuesday: { lunch: 4, dinner: 3 },
+      Wednesday: { lunch: null, dinner: 2 },
+      Thursday: { lunch: 6, dinner: 7 },
+      Friday: { lunch: null, dinner: 4 },
+      Saturday: { lunch: 8, dinner: 1 },
+      Sunday: { lunch: null, dinner: 6 }
+    };
+
+    let checkedGroceries = {};
+    let activeSlot = { day: null, meal: null };
+    let vaultCat = "All";
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      setTimeout(() => t.classList.add("hidden"), 3200);
+    }
+
+    function switchPage(pageId) {
+      document.querySelectorAll(".page-section").forEach(s => s.classList.add("hidden"));
+      const target = document.getElementById("page-" + pageId);
+      if (target) target.classList.remove("hidden");
+      document.querySelectorAll("[data-nav]").forEach(btn => {
+        const active = btn.getAttribute("data-nav") === pageId;
+        btn.classList.toggle("bg-espresso", active);
+        btn.classList.toggle("text-linen", active);
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function tiltHeroStage(e) {
+      const card = document.getElementById("hero-3d-card");
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width - 0.5;
+      const y = (e.clientY - rect.top) / rect.height - 0.5;
+      card.style.transform = `rotateY(${x * 9}deg) rotateX(${-y * 9}deg)`;
+    }
+
+    function resetHeroStage() {
+      const card = document.getElementById("hero-3d-card");
+      if (card) card.style.transform = "rotateY(0deg) rotateX(0deg)";
+    }
+
+    function switchHeroStage(mode) {
+      const isBoard = mode === "board";
+      document.getElementById("hero-stage-board").classList.toggle("hidden", !isBoard);
+      document.getElementById("hero-stage-grocery").classList.toggle("hidden", isBoard);
+      document.getElementById("toggle-stage-board").className = isBoard ? "px-3 py-1 rounded-lg bg-terracotta text-linen font-semibold" : "px-3 py-1 rounded-lg text-linen/75 hover:text-linen";
+      document.getElementById("toggle-stage-grocery").className = !isBoard ? "px-3 py-1 rounded-lg bg-terracotta text-linen font-semibold" : "px-3 py-1 rounded-lg text-linen/75 hover:text-linen";
+    }
+
+    function autoFillWeek(cuisine) {
+      const pool = (!cuisine || cuisine === "All") ? dishes : dishes.filter(d => d.cat === cuisine);
+      const list = pool.length ? pool : dishes;
+      days.forEach((d, idx) => {
+        weekPlan[d] = {
+          lunch: list[(idx * 2) % list.length].id,
+          dinner: list[(idx * 2 + 1) % list.length].id
+        };
+      });
+      checkedGroceries = {};
+      renderPlanner();
+      switchPage("planner");
+      showToast("✓ 14 meals auto-planned & grocery quantities merged!");
+    }
+
+    function clearWeek() {
+      days.forEach(d => weekPlan[d] = { lunch: null, dinner: null });
+      checkedGroceries = {};
+      renderPlanner();
+      showToast("Board cleared for a fresh week.");
+    }
+
+    function renderPlanner() {
+      const grid = document.getElementById("planner-grid");
+      if (!grid) return;
+      grid.innerHTML = days.map(day => {
+        const lDish = dishes.find(x => x.id === weekPlan[day]?.lunch);
+        const dDish = dishes.find(x => x.id === weekPlan[day]?.dinner);
+        return `<div class="bg-linen hairline rounded-2xl p-5 flex flex-col justify-between">
+          <div class="flex justify-between items-center pb-3 hairline-b mb-3">
+            <span class="font-serif text-xl font-semibold">${day}</span>
+            <span class="font-mono text-xs text-stone">${(lDish ? 1 : 0) + (dDish ? 1 : 0)}/2 meals</span>
+          </div>
+          <div class="space-y-2.5">
+            <div onclick="openDishModal('${day}','lunch')" class="p-3 rounded-xl bg-sand/50 hover:bg-sand cursor-pointer transition-colors">
+              <span class="font-mono text-[10px] text-stone uppercase block">LUNCH</span>
+              <span class="text-sm font-medium ${lDish ? 'text-espresso' : 'text-stone italic'}">${lDish ? lDish.name : '+ Tap to assign lunch'}</span>
+            </div>
+            <div onclick="openDishModal('${day}','dinner')" class="p-3 rounded-xl bg-sand/80 hover:bg-terracotta/15 cursor-pointer transition-colors">
+              <span class="font-mono text-[10px] text-terracotta uppercase block">DINNER</span>
+              <span class="text-sm font-medium ${dDish ? 'text-espresso' : 'text-stone italic'}">${dDish ? dDish.name : '+ Tap to assign dinner'}</span>
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+
+      renderGroceryList();
+    }
+
+    function renderGroceryList() {
+      const container = document.getElementById("grocery-list-container");
+      const countBadge = document.getElementById("grocery-count");
+      if (!container) return;
+
+      const merged = {};
+      days.forEach(day => {
+        ["lunch", "dinner"].forEach(slot => {
+          const dish = dishes.find(x => x.id === weekPlan[day]?.[slot]);
+          if (!dish) return;
+          dish.items.forEach(it => {
+            const key = it.name.toLowerCase();
+            if (!merged[key]) merged[key] = { ...it };
+            else merged[key].qty += it.qty;
+          });
+        });
+      });
+
+      const allItems = Object.values(merged);
+      countBadge.textContent = allItems.length + " items";
+      if (!allItems.length) {
+        container.innerHTML = `<p class="text-xs text-stone italic py-6 text-center">Assign meals on the left to auto-generate your grocery list.</p>`;
+        return;
+      }
+
+      const aisles = ["Produce", "Dairy & Protein", "Pantry & Grains", "Spices & Oils"];
+      container.innerHTML = aisles.map(aisle => {
+        const group = allItems.filter(i => i.aisle === aisle);
+        if (!group.length) return "";
+        return `<div>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-stone block mb-1.5">${aisle}</span>
+          <div class="space-y-1.5">
+            ${group.map(item => {
+              const done = !!checkedGroceries[item.name];
+              return `<label onclick="toggleGrocery('${item.name}')" class="flex items-center justify-between p-2.5 rounded-xl bg-linen hairline cursor-pointer">
+                <span class="flex items-center gap-2.5 ${done ? 'line-through text-stone' : 'text-espresso font-medium'}">
+                  <input type="checkbox" ${done ? 'checked' : ''} class="accent-[#1B5E43]" />
+                  <span>${item.name}</span>
+                </span>
+                <span class="font-mono text-xs text-terracotta">${item.qty} ${item.unit}</span>
+              </label>`;
+            }).join("")}
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    function toggleGrocery(name) {
+      checkedGroceries[name] = !checkedGroceries[name];
+      renderGroceryList();
+    }
+
+    function simulatePartnerCheck() {
+      const firstCheckbox = document.querySelector("#grocery-list-container input[type='checkbox']:not(:checked)");
+      if (firstCheckbox) {
+        firstCheckbox.parentElement.parentElement.click();
+        showToast("✓ Partner checked off an item from supermarket!");
+      } else {
+        showToast("✓ All grocery items already checked off!");
+      }
+    }
+
+    function copyGroceriesWhatsApp() {
+      const lines = ["*MealLoop Weekly Groceries:*"];
+      document.querySelectorAll("#grocery-list-container label").forEach(lbl => {
+        lines.push("• " + lbl.innerText.replace(/\n/g, " — "));
+      });
+      navigator.clipboard?.writeText(lines.join("\n"));
+      showToast("✓ Grocery list copied — ready to paste in WhatsApp!");
+    }
+
+    function copyShareLink() {
+      navigator.clipboard?.writeText("https://mealloop.app/home/sharma-kitchen-live");
+      showToast("✓ Live household link copied! Zero login needed for family.");
+    }
+
+    function openDishModal(day, meal) {
+      activeSlot = { day, meal };
+      document.getElementById("modal-slot-label").textContent = day ? `ASSIGN ${day.toUpperCase()} ${meal.toUpperCase()}` : "ADD NEW HOME DISH";
+      const picker = document.getElementById("modal-picker-list");
+      picker.innerHTML = day ? dishes.map(d => `
+        <div onclick="assignDish(${d.id})" class="p-3 rounded-xl bg-sand/60 hover:bg-terracotta/15 cursor-pointer flex justify-between items-center">
+          <div>
+            <div class="text-sm font-medium">${d.name}</div>
+            <div class="font-mono text-[10px] text-stone">${d.cat} • ${d.time}</div>
+          </div>
+          <span class="font-mono text-xs text-terracotta">Select →</span>
+        </div>
+      `).join("") : "";
+      document.getElementById("dish-modal").classList.remove("hidden");
+    }
+
+    function closeDishModal() { document.getElementById("dish-modal")?.classList.add("hidden"); }
+
+    function assignDish(dishId) {
+      if (activeSlot.day && activeSlot.meal) {
+        weekPlan[activeSlot.day][activeSlot.meal] = dishId;
+        renderPlanner();
+      }
+      closeDishModal();
+      showToast("✓ Meal updated & groceries recalculated!");
+    }
+
+    function saveCustomDish(e) {
+      e.preventDefault();
+      const name = document.getElementById("custom-dish-name").value.trim();
+      const cat = document.getElementById("custom-dish-cat").value;
+      const time = document.getElementById("custom-dish-time").value.trim() || "25 min";
+      const ings = document.getElementById("custom-dish-ings").value.split(",").map(s => s.trim()).filter(Boolean);
+      const newDish = {
+        id: Date.now(),
+        name,
+        cat,
+        time,
+        lastCooked: "Never (New)",
+        items: ings.map(i => ({ name: i, qty: 1, unit: "item", aisle: "Produce" }))
+      };
+      dishes.unshift(newDish);
+      if (activeSlot.day && activeSlot.meal) {
+        weekPlan[activeSlot.day][activeSlot.meal] = newDish.id;
+        renderPlanner();
+      }
+      renderVault();
+      closeDishModal();
+      e.target.reset();
+      showToast("✓ '" + name + "' added to your Dish Vault!");
+    }
+
+    function filterVault(cat) {
+      vaultCat = cat;
+      ["All", "Indian Comfort", "Quick 20-Min", "Global Bowls"].forEach(c => {
+        const btn = document.getElementById("vflt-" + c);
+        if (btn) btn.className = c === cat ? "px-4 py-2 rounded-xl bg-espresso text-linen" : "px-4 py-2 rounded-xl bg-sand text-espresso";
+      });
+      renderVault();
+    }
+
+    function renderVault() {
+      const box = document.getElementById("vault-cards");
+      if (!box) return;
+      const list = vaultCat === "All" ? dishes : dishes.filter(d => d.cat === vaultCat);
+      box.innerHTML = list.map(d => `
+        <div class="bg-linen hairline rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex justify-between items-center font-mono text-xs mb-3">
+              <span class="text-terracotta">${d.cat}</span>
+              <span class="text-basil">✓ ${d.lastCooked}</span>
+            </div>
+            <h3 class="font-serif text-2xl mb-2">${d.name}</h3>
+            <p class="font-mono text-xs text-stone">${d.time} • ${d.items.length} grocery items</p>
+          </div>
+          <button onclick="addToNextOpenSlot(${d.id})" class="mt-6 w-full py-2.5 rounded-xl bg-sand hover:bg-espresso hover:text-linen text-xs font-mono transition-colors">
+            + Add to Next Open Slot
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function addToNextOpenSlot(dishId) {
+      for (const day of days) {
+        if (!weekPlan[day].dinner) { weekPlan[day].dinner = dishId; renderPlanner(); switchPage("planner"); showToast("✓ Added to " + day + " Dinner!"); return; }
+        if (!weekPlan[day].lunch) { weekPlan[day].lunch = dishId; renderPlanner(); switchPage("planner"); showToast("✓ Added to " + day + " Lunch!"); return; }
+      }
+      weekPlan.Sunday.dinner = dishId;
+      renderPlanner();
+      switchPage("planner");
+      showToast("✓ Updated Sunday Dinner!");
+    }
+
+    function updateMealSavings() {
+      const t = Number(document.getElementById("ml-takeout")?.value || 2);
+      const p = Number(document.getElementById("ml-people")?.value || 3);
+      document.getElementById("ml-takeout-val").textContent = t + " meals / wk";
+      document.getElementById("ml-people-val").textContent = p + " people";
+      document.getElementById("ml-saved-money").textContent = "$" + (t * p * 10 * 48).toLocaleString() + " / yr";
+      document.getElementById("ml-saved-time").textContent = Math.round(t * 46) + " hrs / yr";
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      renderPlanner();
+      renderVault();
+      updateMealSavings();
+      if (window.gsap) {
+        gsap.from(".hero-stagger > *", { y: 18, opacity: 0, duration: 0.65, stagger: 0.08, ease: "power2.out" });
+      }
+    });
+  </script>
+</body>
+</html>
